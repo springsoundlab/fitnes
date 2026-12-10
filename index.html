@@ -461,10 +461,10 @@ textarea.inp{height:auto;min-height:74px;padding:12px 14px;resize:vertical}
 .art > img.pimg,.act > img.pimg,.tile > img.pimg{position:absolute;inset:0;width:100%;height:100%;border-radius:0;z-index:0}
 
 
-/* готовые блюда: лента карточек — ровно 3 карточки по ширине блока, остальные скроллятся вбок */
-.dish-strip{display:flex;gap:16px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
+/* готовые блюда: лента карточек (фикс. ширина 132px — видно чуть больше трёх, краешек следующей) */
+.dish-strip{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
 .dish-strip::-webkit-scrollbar{display:none}
-.dish-card{flex:0 0 auto;width:calc((100% - 32px)/3);display:flex;flex-direction:column;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--card);overflow:hidden;text-align:left;color:var(--text);transition:transform .12s}
+.dish-card{flex:0 0 auto;width:132px;display:flex;flex-direction:column;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--card);overflow:hidden;text-align:left;color:var(--text);transition:transform .12s}
 .dish-card:active{transform:scale(.97)}
 .dish-photo{display:block;width:100%;height:96px;overflow:hidden;background:var(--card2)}
 .dish-photo svg,.dish-photo img.pimg{width:100%;height:100%;object-fit:cover;display:block}
