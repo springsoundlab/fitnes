@@ -166,10 +166,8 @@ textarea.inp{height:auto;min-height:74px;padding:12px 14px;resize:vertical}
 .day.off{opacity:.32;pointer-events:none}
 .day i{width:4px;height:4px;border-radius:50%;background:var(--lime)}
 
-/* нижняя навигация: полностью как в прежних сборках (bottom:0, паддинг sab+6,
-   НЕПРОЗРАЧНЫЙ фон .92 — прозрачность проявляла системную краевую зону у физического
-   края экрана как отдельную полосу), отличаемся только скруглёнными верхними углами */
-#tabbar{position:fixed;z-index:40;left:0;right:0;bottom:0;margin:0 auto;max-width:480px;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;padding:6px 6px calc(var(--sab) + 6px);border-radius:26px 26px 0 0;background:rgba(14,14,17,.92);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line)}
+/* нижняя навигация */
+#tabbar{position:fixed;z-index:40;left:0;right:0;bottom:0;margin:0 auto;max-width:480px;display:grid;grid-template-columns:repeat(5,1fr);align-items:end;padding:6px 6px calc(var(--sab) + 6px);background:rgba(14,14,17,.92);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line)}
 #tabbar[hidden]{display:none}
 .tab{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0 3px;border:0;background:none;color:var(--dim);font-size:10.5px;font-weight:600}
 .tab.on{color:var(--lime)}
@@ -1435,26 +1433,11 @@ function animateRings(root = document, instant = false) {
   requestAnimationFrame(() => requestAnimationFrame(() => $$('circle[data-off]', root).forEach(apply)));
 }
 
-/* хранилище: всё лежит в localStorage браузера, никуда не отправляется.
-   Подстраховка: iOS порой вычищает хранилище ярлыка с «экрана Домой» (7-дневная
-   политика ITP, веб-клипы без полноценного манифеста) — из-за этого приложение
-   просило заново проходить регистрацию при каждом запуске. Поэтому данные
-   дублируются: второй ключ localStorage, IndexedDB и cookie (флаг регистрации +
-   профиль — iOS считает cookie «не скриптовым» хранилищем и живёт с ней дольше,
-   а при каждом открытии приложения cookie перезаписывается и её счётчик
-   обнуляется). Цепочка восстановления на старте: localStorage → второй ключ →
-   cookie → IndexedDB */
-const KEY = 'fp2:data', KEY2 = 'fp2:data2', KEY_SESSION = 'fp2:session';
+/* хранилище: всё лежит в localStorage браузера, никуда не отправляется */
+const KEY = 'fp2:data', KEY_SESSION = 'fp2:session';
 let mem = {};
 const read = k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] ? JSON.parse(mem[k]) : null; } };
 const write = (k, v) => { const s = JSON.stringify(v); try { localStorage.setItem(k, s); } catch (e) { mem[k] = s; } };
-const CK = 'fp2reg';
-const saveCookie = () => { try { document.cookie = CK + '=' + encodeURIComponent(JSON.stringify({ on: S.onboarded, p: S.profile })) + ';max-age=31536000;path=/;SameSite=Lax'; } catch (e) {} };
-const readCookie = () => { try { const m = document.cookie.match(/(?:^|; )fp2reg=([^;]*)/); return m ? JSON.parse(decodeURIComponent(m[1])) : null; } catch (e) { return null; } };
-let idb = null;
-const idbOpen = () => new Promise(res => { try { const q = indexedDB.open('fp2', 1); q.onupgradeneeded = () => { try { q.result.createObjectStore('kv'); } catch (e) {} }; q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch (e) { res(null); } });
-const idbSet = d => { if (!idb) return; try { idb.transaction('kv', 'readwrite').objectStore('kv').put(JSON.parse(JSON.stringify(d)), 'data'); } catch (e) {} };
-const idbGet = () => new Promise(res => { if (!idb) return res(null); try { const r = idb.transaction('kv').objectStore('kv').get('data'); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); } });
 const DEFAULTS = () => ({
   v: 2, onboarded: false,
   profile: { name: '', sex: 'male', age: 27, height: 178, weight: 74, activity: 1.55, goal: 'keep' },
@@ -1463,25 +1446,14 @@ const DEFAULTS = () => ({
   custom: [], favs: [], foods: [], recent: [],
   favFoods: [], freq: {}, pgm: {}, achSeen: []
 });
-const mergeS = raw => { const x = Object.assign(DEFAULTS(), raw || {}); x.settings = Object.assign(DEFAULTS().settings, x.settings); x.profile = Object.assign(DEFAULTS().profile, x.profile); x.measures = Object.assign(DEFAULTS().measures, x.measures); return x; };
-let S = mergeS(read(KEY));
-if (!S.onboarded) { const alt = read(KEY2); if (alt && alt.onboarded) S = mergeS(alt); }
-if (!S.onboarded) { const c = readCookie(); if (c && c.on) S = mergeS({ onboarded: true, profile: c.p || {} }); }
+let S = Object.assign(DEFAULTS(), read(KEY) || {});
 S.settings = Object.assign(DEFAULTS().settings, S.settings);
 S.profile = Object.assign(DEFAULTS().profile, S.profile);
 S.measures = Object.assign(DEFAULTS().measures, S.measures);
 function save() {
   for (const k in S.days) { const d = S.days[k]; if (!d.meals.length && !d.workouts.length && !d.water && !d.weight && !d.habits) delete S.days[k]; }
-  write(KEY, S); write(KEY2, S); saveCookie();
-  clearTimeout(save._t); save._t = setTimeout(() => idbSet(S), 400);
+  write(KEY, S);
 }
-/* восстановление из IndexedDB: если хранилище вычистили, а там остались данные
-   (полный дневник) — подхватываем их целиком и перерисовываемся */
-idbOpen().then(db => { idb = db; idbGet().then(d => {
-  if (!d || !d.onboarded) return;
-  const dDays = d.days ? Object.keys(d.days).length : 0, sDays = Object.keys(S.days).length;
-  if (!S.onboarded || dDays > sDays) { S = mergeS(d); save(); render(); }
-}); });
 
 /* дни */
 const EMPTY = { meals: [], water: 0, workouts: [], weight: 0 };
@@ -1915,11 +1887,7 @@ function setupPWA() {  const start = /^https?:$/.test(location.protocol) ? locat
   };
   const link = document.createElement('link');
   link.rel = 'manifest';
-  /* data: URI у манифеста — «непрозрачный» источник: iOS 17.4+ из-за него может
-     ставить ярлык как веб-клип без статуса установленного приложения (непостоянное
-     хранилище, особый режим отображения). Blob-URL наследует origin страницы */
-  try { link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' })); }
-  catch (e) { link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest)); }
+  link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
   const touch = document.createElement('link');
   touch.rel = 'apple-touch-icon'; touch.sizes = '180x180'; touch.href = ICON[180];
   document.head.append(link, touch);
