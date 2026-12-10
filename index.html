@@ -93,6 +93,20 @@ b,strong{font-weight:750}
 .field>span{font-size:12px;font-weight:600;color:var(--muted)}
 .inp{width:100%;height:46px;padding:0 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:16px;outline:none}
 .inp:focus{border-color:var(--lime)}
+/* окно входа/регистрации: поле с паролем и «глазиком», чекбокс запоминания, ошибка, демо-код */
+.pw{position:relative;min-width:0}
+.pw .inp{padding-right:48px}
+.eyebtn{position:absolute;top:50%;right:7px;transform:translateY(-50%);width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:0;border-radius:11px;background:var(--card2);color:var(--muted);cursor:pointer}
+.err{display:flex;align-items:flex-start;gap:8px;font-size:12.5px;font-weight:600;color:#ff8484;background:rgba(255,90,90,.09);border:1px solid rgba(255,90,90,.28);border-radius:12px;padding:10px 12px}
+.err svg{flex:none;margin-top:1px}
+.check-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--bg);color:var(--text);text-align:left;cursor:pointer}
+.check-row .box{width:22px;height:22px;border-radius:7px;border:1.5px solid var(--line);display:flex;align-items:center;justify-content:center;color:transparent;flex:none;transition:all .15s}
+.check-row.on{border-color:rgba(212,255,0,.5);background:rgba(212,255,0,.06)}
+.check-row.on .box{background:var(--lime);border-color:var(--lime);color:var(--ink)}
+.auth-hero{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;margin-top:6px}
+.auth-logo{width:76px;height:76px;border-radius:24px;display:flex;align-items:center;justify-content:center;color:#0b0c04;background:linear-gradient(135deg,var(--lime),#8fd40a);box-shadow:0 12px 32px rgba(212,255,0,.3)}
+.codebox{display:flex;align-items:center;gap:10px;padding:11px 13px;border:1.5px dashed rgba(212,255,0,.45);border-radius:14px;background:rgba(212,255,0,.06)}
+.codebox b{font-size:17px;letter-spacing:.12em;color:var(--lime);flex:none}
 .inp.xs{height:36px;padding:0 6px;font-size:16px;font-weight:700;text-align:center;border-radius:11px}
 textarea.inp{height:auto;min-height:74px;padding:12px 14px;resize:vertical}
 /* дизайн-система: переключатель приёма пищи (Завтрак/Перекус/Обед/Ужин) всегда в нижнем sticky-футере, над главной кнопкой действия */
@@ -576,6 +590,97 @@ textarea.inp{height:auto;min-height:74px;padding:12px 14px;resize:vertical}
 <div id="overlay"></div>
 <button id="mini" hidden></button>
 <div id="toast" role="status"></div>
+<!-- ===== Firebase: подключение Cloud Firestore. Модульный SDK через CDN (ESM,
+     import из gstatic) — без сборщиков и npm. Объявляет window.FitDB. ===== -->
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, deleteDoc, query, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+/* конфиг проекта (Firebase Console → Настройки проекта → Ваши приложения) */
+const firebaseConfig = {
+  apiKey: 'AIzaSyCx7telwqgwYhnxBrXLH5oe4nQ3dtk0Tdw',
+  authDomain: 'fitness-8a250.firebaseapp.com',
+  projectId: 'fitness-8a250',
+  storageBucket: 'fitness-8a250.firebasestorage.app',
+  messagingSenderId: '89580169211',
+  appId: '1:89580169211:web:fcad345d7b2c3ae6d08d5e',
+  measurementId: 'G-2QRNDE3CC4'
+};
+
+/* инициализация приложения и Firestore */
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+/* коллекция тренировок — общая для веб-версии без авторизации (нормально для старта) */
+const workoutsCol = collection(db, 'workouts');
+/* служебные документы: полный снимок состояния приложения и профиль */
+const stateDoc = doc(db, 'state', 'main');
+const profileDoc = doc(db, 'profile', 'main');
+
+const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+
+/* 1) Сохранить тренировку: {name, type, date, duration, calories} → возвращает id документа.
+   uid — служебная связь с записью дневника (нужен зеркалу дневника и удалению). */
+async function saveWorkout(data, uid) {
+  const ref = await addDoc(workoutsCol, {
+    name: String(data.name || ''),
+    type: String(data.type || ''),
+    date: String(data.date || ''),
+    duration: num(data.duration),
+    calories: num(data.calories),
+    uid: uid || null,
+    createdAt: serverTimestamp()
+  });
+  return ref.id;
+}
+
+/* 2) Список всех тренировок (свежие сверху) */
+async function getWorkouts() {
+  const snap = await getDocs(query(workoutsCol, orderBy('createdAt', 'desc')));
+  return snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+}
+
+/* 3) Удалить тренировку по id документа */
+async function deleteWorkout(id) {
+  await deleteDoc(doc(db, 'workouts', String(id)));
+}
+
+/* 4) Сохранить профиль {weight, height, goal} — документ profile/main */
+async function saveProfile(p) {
+  await setDoc(profileDoc, {
+    weight: num(p.weight),
+    height: num(p.height),
+    goal: String(p.goal || ''),
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+}
+
+/* 5) Прочитать профиль → {weight, height, goal, ...} | null */
+async function getProfile() {
+  const snap = await getDoc(profileDoc);
+  return snap.exists() ? snap.data() : null;
+}
+
+/* --- служебные функции для слоя хранения приложения (см. комментарий «хранилище»
+     в основном скрипте): снимок состояния вместо прежнего localStorage fp2:data --- */
+async function saveState(state) {
+  await setDoc(stateDoc, { json: JSON.stringify(state), updatedAt: serverTimestamp() });
+}
+async function loadState() {
+  const snap = await getDoc(stateDoc);
+  if (!snap.exists()) return null;
+  try { return JSON.parse(snap.data().json || 'null'); } catch (e) { return null; }
+}
+/* индекс uid → id документа, строится по списку всех тренировок (getWorkouts) */
+async function workoutsIndex() {
+  const map = {};
+  (await getWorkouts()).forEach(w => { if (w.uid) map[w.uid] = w.id; });
+  return map;
+}
+
+window.FitDB = { saveWorkout, getWorkouts, deleteWorkout, saveProfile, getProfile, saveState, loadState, workoutsIndex };
+document.dispatchEvent(new Event('fitdb-ready'));
+</script>
 <script>
 'use strict';
 /* ============================================================
@@ -1414,7 +1519,9 @@ const PATHS = {
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
   scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 12h8"/><path d="M3 12h1"/><path d="M20 12h1"/>',
-  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>'
+  camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>'
 };
 const ic = (n, s = 20, cls = '') => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"${cls ? ` class="${cls}"` : ''} aria-hidden="true">${PATHS[n] || ''}</svg>`;
 
@@ -1433,28 +1540,28 @@ function animateRings(root = document, instant = false) {
   requestAnimationFrame(() => requestAnimationFrame(() => $$('circle[data-off]', root).forEach(apply)));
 }
 
-/* хранилище: всё лежит в localStorage браузера, никуда не отправляется.
-   Подстраховка: iOS порой вычищает хранилище ярлыка с «экрана Домой» (7-дневная
-   политика ITP, веб-клипы без полноценного манифеста) — из-за этого приложение
-   просило заново проходить регистрацию при каждом запуске. Поэтому данные
-   дублируются: второй ключ localStorage, IndexedDB и cookie (флаг регистрации +
-   профиль — iOS считает cookie «не скриптовым» хранилищем и живёт с ней дольше,
-   а при каждом открытии приложения cookie перезаписывается и её счётчик
-   обнуляется). Цепочка восстановления на старте: localStorage → второй ключ →
-   cookie → IndexedDB */
+/* хранилище: данные живут в Cloud Firestore (Firebase), а не в localStorage.
+   Структура облака:
+   • коллекция workouts — записи тренировок из дневника (name, type, date, duration, calories);
+   • документ profile/main — профиль (weight, height, goal);
+   • документ state/main — полный снимок состояния приложения (JSON), он заменил
+     прежний ключ localStorage fp2:data.
+   Локально остаются только:
+   • IndexedDB — мгновенный кэш снимка (старт без задержки и работа офлайн);
+   • ключ fp2:session в localStorage — служебное состояние активной тренировки-таймера
+     (это не данные дневника, на каждый подход в облако не пишем).
+   Одноразовая миграция: данные старых сборок из localStorage/cookie подхватываются
+   при первом запуске (legacyLocal + блок «ЗАПУСК») и дальше живут в облаке. */
 const KEY = 'fp2:data', KEY2 = 'fp2:data2', KEY_SESSION = 'fp2:session';
-let mem = {};
-const read = k => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return mem[k] ? JSON.parse(mem[k]) : null; } };
-const write = (k, v) => { const s = JSON.stringify(v); try { localStorage.setItem(k, s); } catch (e) { mem[k] = s; } };
-const CK = 'fp2reg';
-const saveCookie = () => { try { document.cookie = CK + '=' + encodeURIComponent(JSON.stringify({ on: S.onboarded, p: S.profile })) + ';max-age=31536000;path=/;SameSite=Lax'; } catch (e) {} };
-const readCookie = () => { try { const m = document.cookie.match(/(?:^|; )fp2reg=([^;]*)/); return m ? JSON.parse(decodeURIComponent(m[1])) : null; } catch (e) { return null; } };
+const readSession = () => { try { const v = localStorage.getItem(KEY_SESSION); return v ? JSON.parse(v) : null; } catch (e) { return null; } };
+const writeSession = v => { try { localStorage.setItem(KEY_SESSION, JSON.stringify(v)); } catch (e) {} };
 let idb = null;
 const idbOpen = () => new Promise(res => { try { const q = indexedDB.open('fp2', 1); q.onupgradeneeded = () => { try { q.result.createObjectStore('kv'); } catch (e) {} }; q.onsuccess = () => res(q.result); q.onerror = () => res(null); } catch (e) { res(null); } });
 const idbSet = d => { if (!idb) return; try { idb.transaction('kv', 'readwrite').objectStore('kv').put(JSON.parse(JSON.stringify(d)), 'data'); } catch (e) {} };
 const idbGet = () => new Promise(res => { if (!idb) return res(null); try { const r = idb.transaction('kv').objectStore('kv').get('data'); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); } catch (e) { res(null); } });
 const DEFAULTS = () => ({
   v: 2, onboarded: false,
+  accounts: {}, session: null, remember: null, lastEmail: '',
   profile: { name: '', sex: 'male', age: 27, height: 178, weight: 74, activity: 1.55, goal: 'keep' },
   goals: null, settings: { water: 0, rest: 90, install: 0, remFood: 0, remWater: 0 },
   days: {}, measures: { waist: 0, chest: 0, hips: 0, arm: 0, thigh: 0 },
@@ -1462,24 +1569,55 @@ const DEFAULTS = () => ({
   favFoods: [], freq: {}, pgm: {}, achSeen: []
 });
 const mergeS = raw => { const x = Object.assign(DEFAULTS(), raw || {}); x.settings = Object.assign(DEFAULTS().settings, x.settings); x.profile = Object.assign(DEFAULTS().profile, x.profile); x.measures = Object.assign(DEFAULTS().measures, x.measures); return x; };
-let S = mergeS(read(KEY));
-if (!S.onboarded) { const alt = read(KEY2); if (alt && alt.onboarded) S = mergeS(alt); }
-if (!S.onboarded) { const c = readCookie(); if (c && c.on) S = mergeS({ onboarded: true, profile: c.p || {} }); }
-S.settings = Object.assign(DEFAULTS().settings, S.settings);
-S.profile = Object.assign(DEFAULTS().profile, S.profile);
-S.measures = Object.assign(DEFAULTS().measures, S.measures);
+let S = mergeS(null);
+S.accounts = S.accounts || {};
+
+/* одноразовый перенос данных старых сборок (они жили в localStorage/cookie) */
+function legacyLocal() {
+  try { const raw = localStorage.getItem(KEY) || localStorage.getItem(KEY2); if (raw) return JSON.parse(raw); } catch (e) {}
+  try { const m = document.cookie.match(/(?:^|; )fp2reg=([^;]*)/); if (m) { const c = JSON.parse(decodeURIComponent(m[1])); if (c && c.on) return { onboarded: true, profile: c.p || {} }; } } catch (e) {}
+  return null;
+}
+
 function save() {
   for (const k in S.days) { const d = S.days[k]; if (!d.meals.length && !d.workouts.length && !d.water && !d.weight && !d.habits) delete S.days[k]; }
-  write(KEY, S); write(KEY2, S); saveCookie();
-  clearTimeout(save._t); save._t = setTimeout(() => idbSet(S), 400);
+  S.updatedAt = Date.now();
+  idbSet(S);                                                     /* локальный кэш — сразу */
+  clearTimeout(save._t); save._t = setTimeout(cloudSync, 800);   /* облако — с паузой на пачку правок */
 }
-/* восстановление из IndexedDB: если хранилище вычистили, а там остались данные
-   (полный дневник) — подхватываем их целиком и перерисовываемся */
-idbOpen().then(db => { idb = db; idbGet().then(d => {
-  if (!d || !d.onboarded) return;
-  const dDays = d.days ? Object.keys(d.days).length : 0, sDays = Object.keys(S.days).length;
-  if (!S.onboarded || dDays > sDays) { S = mergeS(d); save(); render(); }
-}); });
+
+/* ---------- облачный слой: Cloud Firestore ----------
+   FitDB объявлен в модульном скрипте выше (CDN gstatic, ESM — без сборщиков).
+   Пока модуль/сеть не готовы, приложение работает на локальном кэше; запись в
+   облако повторится при следующем save(). */
+const dbReady = () => window.FitDB ? Promise.resolve() : new Promise(r => document.addEventListener('fitdb-ready', r, { once: true }));
+const wUid = () => 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+let wShadow = null, lastProfile = '', syncing = false;
+async function cloudSync() {
+  if (syncing) { clearTimeout(save._t); save._t = setTimeout(cloudSync, 1500); return; }
+  syncing = true;
+  try {
+    await dbReady();
+    /* профиль: вес, рост, цель — отдельный документ profile/main */
+    const p = { weight: S.profile.weight, height: S.profile.height, goal: S.profile.goal };
+    const pj = JSON.stringify(p);
+    if (pj !== lastProfile) { await FitDB.saveProfile(p); lastProfile = pj; }
+    /* зеркало дневниковых тренировок в коллекцию workouts (name, type, date, duration, calories) */
+    const cur = {};
+    for (const k of Object.keys(S.days).sort()) for (const w of (S.days[k].workouts || [])) {
+      if (!w._uid) w._uid = wUid();
+      cur[w._uid] = { name: w.name || '', type: w.type || '', date: k, duration: w.dur || 0, calories: w.kcal || 0 };
+    }
+    idbSet(S);   /* досохраняем кэш уже с uid записей */
+    if (!wShadow) wShadow = await FitDB.workoutsIndex();
+    for (const uid of Object.keys(wShadow)) if (!cur[uid]) { try { await FitDB.deleteWorkout(wShadow[uid]); } catch (e) {} delete wShadow[uid]; }
+    for (const uid of Object.keys(cur)) if (!wShadow[uid]) { try { wShadow[uid] = await FitDB.saveWorkout(cur[uid], uid); } catch (e) {} }
+    /* полный снимок состояния — заменяет прежний localStorage-ключ fp2:data;
+       пишем последним, чтобы в облаке уже лежали uid всех записей дневника */
+    await FitDB.saveState(S);
+  } catch (e) { console.warn('FitPulse: облако недоступно, данные сохранены на устройстве', e); }
+  finally { syncing = false; }
+}
 
 /* дни */
 const EMPTY = { meals: [], water: 0, workouts: [], weight: 0 };
@@ -1548,28 +1686,31 @@ const ACT = {}, FORMS = {}, MODELS = {}, CHANGE = {};
 const PAGE = {}, SHEET = {};
 
 /* состояние интерфейса (не сохраняется) */
-const U = { tab: 'home', day: todayKey(), week: startOfWeek(new Date()), wFilter: 'Все', wQuery: '', libMuscle: 'Все', libQuery: '', foodCat: 'Все', foodQuery: '', foodMeal: 'Завтрак', grams: {}, range: 1, nRange: 7, ob: 0, obData: null };
+const U = { tab: 'home', day: todayKey(), week: startOfWeek(new Date()), wFilter: 'Все', wQuery: '', libMuscle: 'Все', libQuery: '', foodCat: 'Все', foodQuery: '', foodMeal: 'Завтрак', grams: {}, range: 1, nRange: 7, ob: 0, obData: null,
+  /* окно входа: активная вкладка (login/register/reset), поля формы, ошибка, состояние восстановления */
+  authView: Object.keys(S.accounts || {}).length ? 'login' : 'register', authForm: null, authErr: null, reset: null };
 let pageId = null, sheetId = null;
 
 const TABS = { home: ['Главная', 'home'], workout: ['Тренировки', 'dumbbell'], nutrition: ['Питание', 'apple'], profile: ['Профиль', 'user'] };
 function drawTabbar() {
-  tabbar.hidden = !S.onboarded;
+  tabbar.hidden = !S.onboarded || !S.session;
   tabbar.innerHTML = Object.keys(TABS).map(id => (id === 'nutrition' ? `<button class="fab" data-act="quick-add" aria-label="Добавить запись">${ic('plus', 24)}</button>` : '') + `<button class="tab${U.tab === id ? ' on' : ''}" data-act="go" data-arg="${id}">${ic(TABS[id][1], 22)}<span>${TABS[id][0]}</span></button>`).join('');
 }
 /* перерисовка активного экрана. если это обновление того же экрана (та же вкладка
    или тот же шаг онбординга) — без анимации появления, с сохранённой прокруткой
    и мгновенными кольцами: при каждом нажатии ничего не мигает */
 let lastViewKey = null;
-const viewKey = () => S.onboarded ? 't:' + U.tab : 'ob:' + U.ob;
+/* без сессии — окно входа/регистрации; после входа — вкладки; в регистрации — шаги мастера */
+const viewKey = () => !S.session ? 'a:' + U.authView + ':' + (U.authView === 'reset' ? (U.reset ? 1 : 0) : 0) + ':' + (U.authErr || '') : (S.onboarded ? 't:' + U.tab : 'ob:' + U.ob);
 function render() {
   const same = lastViewKey === viewKey() && app.childElementCount > 0;
   const y = same ? app.scrollTop : 0;
-  app.innerHTML = S.onboarded ? VIEW[U.tab]() : VIEW.onboard();
+  app.innerHTML = !S.session ? (U.authView === 'login' || U.authView === 'reset' ? VIEW.auth() : VIEW.onboard()) : (S.onboarded ? VIEW[U.tab]() : VIEW.onboard());
   /* 'ob' включает онбординговые паддинги (#app[ob]{padding:0 16px 24px}).
    Пустое значение в setAttribute ВСЁ РАВНО создаёт атрибут — после онбординга
    его надо именно снимать, иначе приложение навсегда остаётся с нулевым
    верхним и 24-пиксельным нижним отступом (кнопки уходят под таббар). */
-if (S.onboarded) app.removeAttribute('ob'); else app.setAttribute('ob', '1');
+if (!S.session || !S.onboarded) app.setAttribute('ob', '1'); else app.removeAttribute('ob');
   if (same) { const v = app.firstElementChild; if (v) v.classList.add('noanim'); window.scrollTo(0, y); }
   else window.scrollTo(0, 0);
   lastViewKey = viewKey();
@@ -2263,11 +2404,11 @@ ACT['builder-save'] = () => {
 /* ============================================================
    ТРЕНИРОВКА В РЕЖИМЕ РЕАЛЬНОГО ВРЕМЕНИ: таймер, подходы, отдых
 ============================================================ */
-let session = read(KEY_SESSION);
+let session = readSession();
 const sessionTime = () => session ? session.time + (session.run ? (Date.now() - session.tick) / 1000 : 0) : 0;
 const sessionDone = () => session ? session.ex.reduce((s, x) => s + x.done.filter(Boolean).length, 0) : 0;
-const saveSession = () => write(KEY_SESSION, session);
-const clearSession = () => { session = null; write(KEY_SESSION, null); };
+const saveSession = () => writeSession(session);
+const clearSession = () => { session = null; writeSession(null); };
 
 /* АВТОВЕС: стартовые нагрузки по нормам ACSM/NSCA для начинающих.
    Доля от веса тела (муж./жен. отдельно) на стартовый рабочий вес ≈ 55–60% 1RM
@@ -3139,6 +3280,7 @@ VIEW.profile = () => {
     <section class="sec"><div class="sec-h"><h2>Достижения</h2><span class="small muted">${done} из ${ACH.length}</span></div><div class="grid3">${ACH.map(([n, d, i, fn]) => `<div class="ach${fn() ? ' on' : ''}"><span class="ic">${ic(i, 20)}</span><span>${n}</span><em>${d}</em></div>`).join('')}</div></section>
     ${chalHTML()}
     <section class="sec"><div class="list">
+      ${S.session && S.accounts[S.session] ? `<button class="opt" data-act="auth-logout"><span class="ic">${ic('user', 19)}</span><div class="grow"><b style="font-size:14.5px;font-weight:750">${esc(S.accounts[S.session].email)}</b><span class="small muted"> · выйти из аккаунта</span></div>${ic('right', 18)}</button>` : ''}
       ${!PWA.standalone() ? `<button class="opt" data-act="install"><span class="ic" style="color:var(--lime)">${ic('download', 19)}</span><div class="grow"><b style="font-size:14.5px;font-weight:750">Установить на домашний экран</b><span class="small muted"> · запуск в одно касание</span></div>${ic('right', 18)}</button>` : ''}
       <button class="opt" data-act="settings-open"><span class="ic">${ic('timer', 19)}</span><div class="grow"><b style="font-size:14.5px;font-weight:750">Настройки</b><span class="small muted"> · отдых, норма воды</span></div>${ic('right', 18)}</button>
       <button class="opt" data-act="export"><span class="ic">${ic('download', 19)}</span><div class="grow"><b style="font-size:14.5px;font-weight:750">Экспорт данных</b><span class="small muted"> · файл JSON</span></div>${ic('right', 18)}</button>
@@ -3304,16 +3446,21 @@ ACT['import-yes'] = () => {
   save(); toToday(); closeAll(); render(); toast('Данные восстановлены из копии');
 };
 ACT.reset = () => confirmAsk('Сбросить все данные?', 'Будут удалены дневник, тренировки, вес, замеры и профиль. Отменить это нельзя — сначала сделайте экспорт.', 'reset-yes', null, 'Удалить всё');
-ACT['reset-yes'] = () => { S = DEFAULTS(); save(); clearSession(); toToday(); U.ob = 0; U.obData = null; closeAll(); render(); };
+ACT['reset-yes'] = () => { S = DEFAULTS(); save(); clearSession(); toToday(); U.ob = 0; U.obData = null; U.authView = 'register'; U.authErr = null; U.authForm = null; U.reset = null; closeAll(); render(); };
 
 /* ============================================================
    ПЕРВЫЙ ЗАПУСК
 ============================================================ */
 VIEW.onboard = () => {
-  const o = U.obData || (U.obData = { name: '', sex: 'male', age: 27, height: 178, weight: 74, goal: 'keep' });
+  const o = U.obData || (U.obData = { name: '', email: '', pass: '', remember: true, sex: 'male', age: 27, height: 178, weight: 74, goal: 'keep' });
   const steps = [
-    { icon: 'pulse', h: 'Тренировки и питание — в одном месте', p: 'Подходы и таймер отдыха, калории и белки, вода, вес и прогресс. Всё хранится на вашем телефоне.',
-      body: `<div class="field"><span>Как к вам обращаться?</span><input class="inp" data-model="ob" data-f="name" value="${esc(o.name)}" maxlength="24" placeholder="Ваше имя"></div>` },
+    { icon: 'pulse', h: 'Создайте аккаунт', p: 'Почта и пароль — вход с любого устройства. Имя и параметры тела нужны для дневника и нормы калорий.',
+      body: `<div class="field"><span>Как к вам обращаться?</span><input class="inp" data-model="ob" data-f="name" value="${esc(o.name)}" maxlength="24" placeholder="Ваше имя"></div>
+      <div class="field"><span>Почта — Mail, Gmail, любая</span><input class="inp" type="email" inputmode="email" autocomplete="email" data-model="ob" data-f="email" value="${esc(o.email || '')}" placeholder="you@example.com"></div>
+      <div class="field"><span>Придумайте пароль</span><div class="pw"><input class="inp" id="reg-pass" type="password" autocomplete="new-password" data-model="ob" data-f="pass" value="${esc(o.pass || '')}" placeholder="Минимум 6 символов"><button type="button" class="eyebtn" data-act="pw-eye" data-arg="reg-pass" aria-label="Показать пароль">${ic('eye', 19)}</button></div></div>
+      <button type="button" class="check-row${o.remember !== false ? ' on' : ''}" data-act="ob-remember"><span class="box">${ic('check', 13)}</span><div class="grow"><b style="font-size:14px;font-weight:700">Запомнить пароль</b><span class="small muted">следующий вход — автоматически</span></div></button>
+      ${U.authErr ? `<div class="err">${ic('info', 15)} ${esc(U.authErr)}</div>` : ''}
+      <button type="button" class="link" style="align-self:center;margin-top:2px" data-act="auth-view" data-arg="login">Уже есть аккаунт? Войти</button>` },
     { icon: 'scale', h: 'Параметры тела', p: 'По ним считается личная норма калорий, белков, жиров и углеводов.',
       body: `<div class="field"><span>Пол</span><div class="seg lime"><button type="button" class="${o.sex === 'male' ? 'on' : ''}" data-act="ob-set" data-arg="sex:male">Мужской</button><button type="button" class="${o.sex === 'female' ? 'on' : ''}" data-act="ob-set" data-arg="sex:female">Женский</button></div></div><div class="grid3"><div class="field"><span>Возраст</span><input class="inp" type="number" inputmode="numeric" min="14" max="100" data-model="ob" data-f="age" value="${o.age}"></div><div class="field"><span>Рост, см</span><input class="inp" type="number" inputmode="numeric" min="120" max="230" data-model="ob" data-f="height" value="${o.height}"></div><div class="field"><span>Вес, кг</span><input class="inp" type="number" inputmode="decimal" step="0.1" min="35" max="250" data-model="ob" data-f="weight" value="${o.weight}"></div></div>` },
     { icon: 'target', h: 'Какая цель?', p: 'Цель меняет норму калорий. Позже её можно изменить в профиле.',
@@ -3327,15 +3474,156 @@ VIEW.onboard = () => {
 };
 MODELS.ob = (v, el) => { U.obData[el.dataset.f] = v; };
 ACT['ob-set'] = arg => { const [f, v] = arg.split(':'); U.obData[f] = v; render(); };
-ACT['ob-next'] = () => { U.ob = Math.min(2, U.ob + 1); render(); window.scrollTo(0, 0); };
+ACT['ob-remember'] = () => { U.obData.remember = U.obData.remember === false; render(); };
+ACT['ob-next'] = () => {
+  if (U.ob === 0) { const bad = AUTH.validateReg(U.obData, S.accounts); if (bad) { U.authErr = bad; render(); window.scrollTo(0, 0); return; } }
+  U.authErr = null; U.ob = Math.min(2, U.ob + 1); render(); window.scrollTo(0, 0);
+};
 ACT['ob-back'] = () => { U.ob = Math.max(0, U.ob - 1); render(); window.scrollTo(0, 0); };
-ACT['ob-start'] = arg => {
+ACT['ob-start'] = async arg => {
   const o = U.obData, demo = arg === 'demo';
-  S = DEFAULTS(); S.onboarded = true;
+  const bad = AUTH.validateReg(o, S.accounts);
+  if (bad) { U.authErr = bad; U.ob = 0; render(); window.scrollTo(0, 0); return; }
+  const accs = S.accounts, lastEm = S.lastEmail;
+  S = DEFAULTS(); S.accounts = accs; S.lastEmail = lastEm; S.onboarded = true;
   S.profile = { name: String(o.name || '').trim(), sex: o.sex === 'female' ? 'female' : 'male', age: clamp(Math.round(+o.age) || 27, 14, 100), height: clamp(Math.round(+o.height) || 178, 120, 230), weight: r1(clamp(+o.weight || 74, 35, 250)), activity: 1.55, goal: GOALS_LIB[o.goal] ? o.goal : 'keep' };
   if (demo) seedDemo(); else touch(todayKey()).weight = S.profile.weight;
-  save(); toToday(); U.tab = 'home'; render();
-  toast(demo ? 'Готово! В дневнике — примеры за пять недель' : 'Добро пожаловать в FitPulse!');
+  /* аккаунт: почта + хеш пароля (SHA-256 с солью) + снимок профиля; сессия и запоминание */
+  const acc = await AUTH.create({ email: o.email, pass: String(o.pass || ''), name: o.name });
+  acc.profile = Object.assign({}, S.profile);
+  S.session = acc.email; S.lastEmail = acc.email;
+  if (o.remember !== false) S.remember = { email: acc.email, pw: AUTH.encode(String(o.pass || '')) };
+  save(); toToday(); U.tab = 'home'; U.authErr = null; U.authForm = null; U.ob = 0; U.obData = null; render();
+  toast(demo ? 'Аккаунт создан! В дневнике — примеры за пять недель' : `Аккаунт создан. Добро пожаловать, ${S.profile.name || 'атлет'}!`);
+};
+
+/* ============================================================
+   АККАУНТЫ И ВХОД — демо-режим на localStorage.
+   Готово к переносу в Firebase: замените тела AUTH.create/hash/
+   verify и ACT['auth-reset-send'] на вызовы Firebase Auth
+   (createUserWithEmailAndPassword / signInWithEmailAndPassword /
+   sendPasswordResetEmail) — разметка и сценарии не изменятся.
+============================================================ */
+const AUTH = {
+  isEmail: e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(e || '').trim()),
+  norm: e => String(e || '').trim().toLowerCase(),
+  encode: pw => { try { return btoa(unescape(encodeURIComponent(String(pw)))); } catch (e) { return ''; } },
+  decode: s => { try { return decodeURIComponent(escape(atob(String(s)))); } catch (e) { return ''; } },
+  salt: () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
+  /* пароль хранится только как SHA-256 с солью; при подключении Firebase
+     хеширование и хранение заберёт на себя Firebase Auth */
+  async hash(pw, salt) {
+    const s = (salt || '') + '::' + String(pw);
+    if (crypto && crypto.subtle) { try { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) {} }
+    let h1 = 5381, h2 = 52711;
+    for (let i = 0; i < s.length; i++) { h1 = (h1 * 33 ^ s.charCodeAt(i)) >>> 0; h2 = (h2 * 31 ^ s.charCodeAt(i) ^ (h1 & 255)) >>> 0; }
+    return h1.toString(16) + h2.toString(16);
+  },
+  verify: async (acc, pw) => await AUTH.hash(pw, acc.salt || '') === acc.hash,
+  validateReg(o, accounts) {
+    if (!String(o.name || '').trim()) return 'Укажите имя — как к вам обращаться';
+    const em = AUTH.norm(o.email);
+    if (!AUTH.isEmail(em)) return 'Введите почту в формате name@example.com';
+    if ((accounts || {})[em]) return 'Эта почта уже зарегистрирована — нажмите «Войти»';
+    if (String(o.pass || '').length < 6) return 'Пароль — минимум 6 символов';
+    return null;
+  },
+  async create(o) {
+    const em = AUTH.norm(o.email), salt = AUTH.salt();
+    const acc = { email: em, name: String(o.name || '').trim(), hash: await AUTH.hash(String(o.pass), salt), salt, profile: null, created: Date.now() };
+    S.accounts[em] = acc;
+    return acc;
+  },
+  /* вход: сессия сохраняется в S — приложение открывается сразу, без повторного входа */
+  signIn(acc, rememberPw) {
+    S.session = acc.email; S.lastEmail = acc.email;
+    if (acc.profile) S.profile = Object.assign({}, acc.profile);
+    S.onboarded = true;
+    S.remember = rememberPw ? { email: acc.email, pw: AUTH.encode(rememberPw) } : (S.remember && S.remember.email === acc.email ? null : S.remember);
+    save();
+    U.tab = 'home'; U.authErr = null; U.authForm = null; U.ob = 0; U.obData = null;
+    toToday(); render();
+  },
+  freshAuthForm() {
+    U.authForm = { email: (S.remember && S.remember.email) || S.lastEmail || '', pass: S.remember ? AUTH.decode(S.remember.pw) : '', remember: !!S.remember, rEmail: '', rCode: '', rPass: '' };
+  }
+};
+MODELS.auth = (v, el) => { if (U.authForm) U.authForm[el.dataset.f] = v; };
+
+/* окно входа: бренд, переключатель Вход/Регистрация, форма, восстановление пароля */
+VIEW.auth = () => {
+  U.authForm || AUTH.freshAuthForm();
+  const f = U.authForm, err = U.authErr ? `<div class="err">${ic('info', 15)} ${esc(U.authErr)}</div>` : '';
+  const hero = `<div class="auth-hero"><span class="auth-logo">${ic('pulse', 36)}</span><h1 style="font-size:25px;font-weight:800;letter-spacing:-.03em">FitPulse</h1><p class="small muted">Тренировки и питание — в одном месте</p></div>`;
+  if (U.authView === 'reset') {
+    const back = `<button class="link" data-act="auth-view" data-arg="login" style="align-self:flex-start">${ic('left', 14)} Вход</button>`;
+    if (!U.reset) return `<div class="ob">${back}${hero}
+      <h2 style="font-size:20px;font-weight:800;margin-top:16px">Восстановление пароля</h2>
+      <p class="small muted" style="margin-top:6px">Введите почту, на которую регистрировались, — пришлём код для смены пароля.</p>
+      ${err}
+      <div style="display:grid;gap:14px;margin-top:16px">
+        <div class="field"><span>Почта</span><input class="inp" type="email" inputmode="email" autocomplete="email" data-model="auth" data-f="rEmail" value="${esc(f.rEmail)}" placeholder="you@example.com"></div>
+        <button class="btn primary block" data-act="auth-reset-send">Получить код ${ic('right', 17)}</button>
+      </div></div>`;
+    return `<div class="ob">${back}${hero}
+      <h2 style="font-size:20px;font-weight:800;margin-top:16px">Код отправлен</h2>
+      <p class="small muted" style="margin-top:6px">Проверьте почту ${esc(U.reset.email)} и введите код из письма.</p>
+      <div class="codebox" style="margin-top:12px">${ic('info', 16)}<span class="small muted">Демо-режим: письмо не отправляется, код показан здесь. После подключения Firebase код придёт на почту сам.</span></div>
+      ${err}
+      <div style="display:grid;gap:14px;margin-top:16px">
+        <div class="row between"><div class="field" style="flex:1"><span>Код из письма</span><input class="inp" inputmode="numeric" maxlength="6" data-model="auth" data-f="rCode" value="${esc(f.rCode)}" placeholder="6 цифр"></div><div class="codebox"><b>${U.reset.code}</b></div></div>
+        <div class="field"><span>Новый пароль</span><div class="pw"><input class="inp" id="rst-pass" type="password" autocomplete="new-password" data-model="auth" data-f="rPass" value="${esc(f.rPass)}" placeholder="Минимум 6 символов"><button type="button" class="eyebtn" data-act="pw-eye" data-arg="rst-pass" aria-label="Показать пароль">${ic('eye', 19)}</button></div></div>
+        <button class="btn primary block" data-act="auth-reset-apply">Сменить пароль</button>
+      </div></div>`;
+  }
+  return `<div class="ob">${hero}
+    <div class="seg lime" style="margin-top:20px"><button type="button" class="${U.authView === 'login' ? 'on' : ''}" data-act="auth-view" data-arg="login">Вход</button><button type="button" class="${U.authView === 'register' ? 'on' : ''}" data-act="auth-view" data-arg="register">Регистрация</button></div>
+    ${err}
+    <div style="display:grid;gap:14px;margin-top:16px">
+      <div class="field"><span>Почта — Mail, Gmail, любая</span><input class="inp" type="email" inputmode="email" autocomplete="email" data-model="auth" data-f="email" value="${esc(f.email)}" placeholder="you@example.com"></div>
+      <div class="field"><span>Пароль</span><div class="pw"><input class="inp" id="au-pass" type="password" autocomplete="current-password" data-model="auth" data-f="pass" value="${esc(f.pass)}" placeholder="Ваш пароль"><button type="button" class="eyebtn" data-act="pw-eye" data-arg="au-pass" aria-label="Показать пароль">${ic('eye', 19)}</button></div></div>
+      <button type="button" class="check-row${f.remember ? ' on' : ''}" data-act="auth-remember"><span class="box">${ic('check', 13)}</span><div class="grow"><b style="font-size:14px;font-weight:700">Запомнить пароль</b><span class="small muted">следующий вход — автоматически</span></div></button>
+      <button class="btn primary block" data-act="auth-login">Войти ${ic('right', 17)}</button>
+      <button class="link" style="align-self:center" data-act="auth-view" data-arg="reset">Забыли пароль?</button>
+    </div></div>`;
+};
+ACT['auth-view'] = arg => { U.authErr = null; U.authView = arg; if (arg === 'register') { U.ob = 0; U.obData = null; } if (arg === 'login') U.reset = null; render(); window.scrollTo(0, 0); };
+ACT['auth-remember'] = () => { U.authForm.remember = !U.authForm.remember; render(); };
+ACT['pw-eye'] = id => { const el = document.getElementById(id); if (!el) return; const show = el.type === 'password'; el.type = show ? 'text' : 'password'; const b = el.parentElement.querySelector('.eyebtn'); if (b) { b.innerHTML = ic(show ? 'eyeoff' : 'eye', 19); b.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль'); } el.focus(); };
+ACT['auth-login'] = async () => {
+  const f = U.authForm, em = AUTH.norm(f.email);
+  if (!AUTH.isEmail(em)) { U.authErr = 'Введите почту в формате name@example.com'; render(); return; }
+  const acc = (S.accounts || {})[em];
+  if (!acc) { U.authErr = 'Аккаунт с такой почтой не найден — создайте его вкладкой «Регистрация»'; render(); return; }
+  if (!f.pass) { U.authErr = 'Введите пароль'; render(); return; }
+  if (!await AUTH.verify(acc, String(f.pass))) { U.authErr = 'Неверный пароль. Попробуйте ещё раз или восстановите его'; render(); return; }
+  AUTH.signIn(acc, f.remember ? String(f.pass) : null);
+  toast(`С возвращением, ${acc.name || 'атлет'}!`);
+};
+ACT['auth-reset-send'] = () => {
+  const em = AUTH.norm(U.authForm.rEmail);
+  if (!AUTH.isEmail(em)) { U.authErr = 'Введите почту в формате name@example.com'; render(); return; }
+  if (!(S.accounts || {})[em]) { U.authErr = 'Аккаунт с такой почтой не найден'; render(); return; }
+  /* Firebase: здесь будет sendPasswordResetEmail(em) — код придёт письмом */
+  U.authErr = null; U.reset = { email: em, code: String(Math.floor(100000 + Math.random() * 900000)) }; render();
+};
+ACT['auth-reset-apply'] = async () => {
+  if (!U.reset) return;
+  const f = U.authForm, acc = S.accounts[U.reset.email];
+  if (String(f.rCode || '').trim() !== U.reset.code) { U.authErr = 'Неверный код — проверьте 6 цифр'; render(); return; }
+  if (String(f.rPass || '').length < 6) { U.authErr = 'Пароль — минимум 6 символов'; render(); return; }
+  acc.hash = await AUTH.hash(String(f.rPass), acc.salt || '');
+  if (S.remember && S.remember.email === acc.email) S.remember.pw = AUTH.encode(String(f.rPass));
+  S.lastEmail = acc.email;
+  save();
+  U.reset = null; U.authErr = null; U.authView = 'login';
+  U.authForm = { email: acc.email, pass: '', remember: false, rEmail: '', rCode: '', rPass: '' };
+  render(); toast('Пароль изменён — войдите с новым паролем');
+};
+ACT['auth-logout'] = () => {
+  S.session = null; save();
+  U.authView = 'login'; U.authErr = null; U.reset = null; AUTH.freshAuthForm();
+  closeAll(); render(); toast('Вы вышли из аккаунта');
 };
 
 /* примеры: 35 дней правдоподобных записей, чтобы сразу видеть все графики */
@@ -3373,15 +3661,57 @@ function seedDemo() {
 /* ============================================================
    ЗАПУСК
 ============================================================ */
-/* если тренировку оставили включённой на несколько часов — ставим на паузу */
-if (session && sessionTime() > 3 * 3600) { session.time = 3 * 3600; session.run = false; saveSession(); }
-setupPWA();
-render();
-setInterval(tick, 1000);
-startReminders();
-/* телефон с устаревшей копией файла сам увидит плашку «доступна новая версия» */
-console.log('FitPulse · сборка', BUILD);
-setTimeout(checkUpdate, 1500);
+/* порядок запуска: локальный кэш (IndexedDB; для данных старых сборок — разовый
+   перенос из localStorage) → мгновенный первый экран → облако (Firestore):
+   если там состояние свежее — забираем его и перерисовываемся.
+   localStorage данными дневника больше не пользуется (кроме fp2:session). */
+(async () => {
+  try { idb = await idbOpen(); } catch (e) {}
+  let start = null, fromLegacy = false;
+  try { start = await idbGet(); } catch (e) {}
+  if (!start || !start.onboarded) { const leg = legacyLocal(); if (leg && leg.onboarded) { start = leg; fromLegacy = true; } }
+  if (start && start.onboarded) {
+    S = mergeS(start);
+    /* у снимков старых сборок нет метки времени — считаем их самыми свежими,
+       чтобы обновление не затёрло локальный дневник более старой облачной копией */
+    if (!S.updatedAt) S.updatedAt = Date.now();
+    S.accounts = S.accounts || {};
+    if (S.session && !S.accounts[S.session]) S.session = null;
+    U.authView = Object.keys(S.accounts).length ? 'login' : 'register';
+    if (fromLegacy) save();   /* одноразовый перенос старых данных в облако и кэш */
+  }
+  /* если тренировку оставили включённой на несколько часов — ставим на паузу */
+  if (session && sessionTime() > 3 * 3600) { session.time = 3 * 3600; session.run = false; saveSession(); }
+  setupPWA();
+  render();
+  setInterval(tick, 1000);
+  startReminders();
+  /* телефон с устаревшей копией файла сам увидит плашку «доступна новая версия» */
+  console.log('FitPulse · сборка', BUILD);
+  setTimeout(checkUpdate, 1500);
+  /* облако: если в Firestore состояние свежее локального — забираем и перерисовываемся */
+  try {
+    await dbReady();
+    const cloud = await FitDB.loadState();
+    if (cloud && cloud.onboarded && (!S.onboarded || (cloud.updatedAt || 0) > (S.updatedAt || 0))) {
+      S = mergeS(cloud);
+      S.accounts = S.accounts || {};
+      if (S.session && !S.accounts[S.session]) S.session = null;
+      U.authView = Object.keys(S.accounts).length ? 'login' : 'register';
+      lastProfile = JSON.stringify({ weight: S.profile.weight, height: S.profile.height, goal: S.profile.goal });
+      idbSet(S);
+      render();
+    } else if (!cloud && !S.onboarded) {
+      /* совсем чистый запуск — восстановим из облака хотя бы профиль (вес, рост, цель) */
+      const p = await FitDB.getProfile();
+      if (p && (Number(p.weight) > 0 || Number(p.height) > 0)) {
+        S.profile.weight = Number(p.weight) || S.profile.weight;
+        S.profile.height = Number(p.height) || S.profile.height;
+        if (GOALS_LIB[p.goal]) S.profile.goal = p.goal;
+      }
+    }
+  } catch (e) { console.warn('FitPulse: облако недоступно, работаем с локальными данными', e); }
+})();
 /* при возвращении в приложение обновляем экран: день мог смениться */
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || pageId || sheetId) return;
