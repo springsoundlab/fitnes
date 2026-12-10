@@ -461,8 +461,9 @@ textarea.inp{height:auto;min-height:74px;padding:12px 14px;resize:vertical}
 .art > img.pimg,.act > img.pimg,.tile > img.pimg{position:absolute;inset:0;width:100%;height:100%;border-radius:0;z-index:0}
 
 
-/* готовые блюда: лента карточек (фикс. ширина 132px — видно чуть больше трёх, краешек следующей) */
-.dish-strip{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
+/* готовые блюда: лента карточек (фикс. ширина 132px — видно чуть больше трёх, краешек следующей);
+   карточки не растягиваются по высоте самой длинной — каждая по содержимому, без воздуха внизу */
+.dish-strip{display:flex;align-items:flex-start;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
 .dish-strip::-webkit-scrollbar{display:none}
 .dish-card{flex:0 0 auto;width:132px;display:flex;flex-direction:column;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--card);overflow:hidden;text-align:left;color:var(--text);transition:transform .12s}
 .dish-card:active{transform:scale(.97)}
@@ -470,7 +471,6 @@ textarea.inp{height:auto;min-height:74px;padding:12px 14px;resize:vertical}
 .dish-photo svg,.dish-photo img.pimg{width:100%;height:100%;object-fit:cover;display:block}
 .dish-name{display:block;font-size:12.5px;font-weight:750;line-height:1.25;padding:8px 10px 2px}
 .dish-mac{display:block;font-size:10.5px;font-weight:650;color:var(--lime);padding:0 10px 9px;font-variant-numeric:tabular-nums}
-.dish-mac i{display:block;font-style:normal;font-weight:500;color:var(--muted);margin-top:2px}
 /* страница «Всё»: все готовые блюда теми же карточками, по две в ряд */
 .dish-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .dish-grid .dish-card{width:100%}
@@ -2477,7 +2477,7 @@ const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
 const macro4 = (cal, p, f, c) => `<div class="mini4"><div><b style="color:var(--lime)">${nfmt(cal, 1)}</b><span>ккал</span></div><div><b style="color:var(--cyan)">${nfmt(p, 1)}</b><span>белки</span></div><div><b style="color:var(--yellow)">${nfmt(c, 1)}</b><span>углев.</span></div><div><b style="color:#c084fc">${nfmt(f, 1)}</b><span>жиры</span></div></div>`;
 const ingRows = (p, k = 1) => (recipeOf(p) || []).map(([n, g0]) => { const g = g0 * k, m = ingKcal(n, g), f1 = v => nfmt(r1(v), r1(v) % 1 ? 1 : 0); return `<div class="ing"><div class="ing-l"><b class="ing-name">${esc(cap1(n))}</b><span class="ing-mac" title="Белки · жиры · углеводы, г"><b style="color:var(--cyan)">Б</b>${f1(m.p)}<i class="ing-sep">•</i><b style="color:#c084fc">Ж</b>${f1(m.f)}<i class="ing-sep">•</i><b style="color:var(--yellow)">У</b>${f1(m.c)}</span></div><span class="ing-r"><span class="ing-cal">${nfmt(Math.round(m.cal))} ккал</span><span class="ing-g">· ${g0 > 0 ? `${nfmt(Math.round(g))} г` : 'по вкусу'}</span></span></div>`; }).join('');
 const dishList = () => { const o = c => GOAL_CATS.includes(c) ? GOAL_CATS.indexOf(c) : 9; return allFoods().filter(isDish).sort((a, b) => o(a.cat) - o(b.cat) || a.id - b.id); };
-const dishCard = p => { const g = p.portion || 100; return `<button class="dish-card" data-act="dish-info" data-arg="${p.id}"><span class="dish-photo">${foodArt(p.e)}</span><b class="dish-name">${esc(p.name)}</b><span class="dish-mac">${nfmt(Math.round(p.cal * g / 100))} ккал · ${nfmt(g)} г<i>Б ${nfmt(Math.round(p.p * g / 100))} · Ж ${nfmt(Math.round(p.f * g / 100))} · У ${nfmt(Math.round(p.c * g / 100))}</i></span></button>`; };
+const dishCard = p => { const g = p.portion || 100; return `<button class="dish-card" data-act="dish-info" data-arg="${p.id}"><span class="dish-photo">${foodArt(p.e)}</span><b class="dish-name">${esc(p.name)}</b><span class="dish-mac">${nfmt(Math.round(p.cal * g / 100))} ккал · ${nfmt(g)} г</span></button>`; };
 const dishStrip = () => {
   const ds = dishList();
   if (!ds.length) return '';
