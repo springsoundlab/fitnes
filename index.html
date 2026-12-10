@@ -472,10 +472,9 @@ textarea.inp{height:auto;min-height:74px;padding:12px 14px;resize:vertical}
 .dish-name{display:block;font-size:12.5px;font-weight:750;line-height:1.25;padding:8px 10px 2px}
 .dish-mac{display:block;font-size:10.5px;font-weight:650;color:var(--lime);padding:0 10px 9px;font-variant-numeric:tabular-nums}
 .dish-mac i{display:block;font-style:normal;font-weight:500;color:var(--muted);margin-top:2px}
-/* страница «Всё»: те же карточки блюд одной колонкой сверху вниз */
-.dish-col{display:flex;flex-direction:column;gap:12px}
-.dish-col .dish-card{width:100%}
-.dish-col .dish-photo{height:140px}
+/* страница «Всё»: все готовые блюда теми же карточками, по две в ряд */
+.dish-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dish-grid .dish-card{width:100%}
 /* подборки готовых блюд — крупные баннеры на экране добавления продукта */
 .goal-strip{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
 .goal-strip::-webkit-scrollbar{display:none}
@@ -2483,10 +2482,10 @@ const dishCard = p => { const g = p.portion || 100; return `<button class="dish-
 const dishStrip = () => {
   const ds = dishList();
   if (!ds.length) return '';
-  return `<section class="sec"><div class="sec-h"><h2>Готовые блюда</h2><span style="display:inline-flex;align-items:center;gap:6px"><span class="small muted">${ds.length} ${plural(ds.length, 'блюдо', 'блюда', 'блюд')} · листайте &rarr;</span><button class="link" data-act="open-dishes">Всё</button></span></div><div class="dish-strip">${ds.map(dishCard).join('')}</div></section>`;
+  return `<section class="sec"><div class="sec-h"><h2>Готовые блюда</h2><button class="link" data-act="open-dishes">Всё</button></div><div class="dish-strip">${ds.map(dishCard).join('')}</div></section>`;
 };
-/* страница «Всё»: все готовые блюда теми же карточками, одна колонкой сверху вниз */
-PAGE.dishes = () => pageShell('Готовые блюда') + `<div class="page-b"><div class="dish-col">${dishList().map(dishCard).join('')}</div></div></section>`;
+/* страница «Всё»: все готовые блюда теми же карточками, по две в ряд */
+PAGE.dishes = () => pageShell('Готовые блюда') + `<div class="page-b"><div class="dish-grid">${dishList().map(dishCard).join('')}</div></div></section>`;
 ACT['open-dishes'] = () => openPage('dishes');
 /* === конец блока «Готовые блюда» === */
 /* подборки готовых блюд на экране добавления продукта: крупные баннеры по целям; тап — фильтрует список */
