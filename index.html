@@ -472,6 +472,10 @@ textarea.inp{height:auto;min-height:74px;padding:12px 14px;resize:vertical}
 .dish-name{display:block;font-size:12.5px;font-weight:750;line-height:1.25;padding:8px 10px 2px}
 .dish-mac{display:block;font-size:10.5px;font-weight:650;color:var(--lime);padding:0 10px 9px;font-variant-numeric:tabular-nums}
 .dish-mac i{display:block;font-style:normal;font-weight:500;color:var(--muted);margin-top:2px}
+/* страница «Всё»: те же карточки блюд одной колонкой сверху вниз */
+.dish-col{display:flex;flex-direction:column;gap:12px}
+.dish-col .dish-card{width:100%}
+.dish-col .dish-photo{height:140px}
 /* подборки готовых блюд — крупные баннеры на экране добавления продукта */
 .goal-strip{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 4px}
 .goal-strip::-webkit-scrollbar{display:none}
@@ -2474,12 +2478,16 @@ const dishTotals = () => { const p = foodById(U.fi) || { cal: 0, p: 0, f: 0, c: 
 const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
 const macro4 = (cal, p, f, c) => `<div class="mini4"><div><b style="color:var(--lime)">${nfmt(cal, 1)}</b><span>ккал</span></div><div><b style="color:var(--cyan)">${nfmt(p, 1)}</b><span>белки</span></div><div><b style="color:var(--yellow)">${nfmt(c, 1)}</b><span>углев.</span></div><div><b style="color:#c084fc">${nfmt(f, 1)}</b><span>жиры</span></div></div>`;
 const ingRows = (p, k = 1) => (recipeOf(p) || []).map(([n, g0]) => { const g = g0 * k, m = ingKcal(n, g), f1 = v => nfmt(r1(v), r1(v) % 1 ? 1 : 0); return `<div class="ing"><div class="ing-l"><b class="ing-name">${esc(cap1(n))}</b><span class="ing-mac" title="Белки · жиры · углеводы, г"><b style="color:var(--cyan)">Б</b>${f1(m.p)}<i class="ing-sep">•</i><b style="color:#c084fc">Ж</b>${f1(m.f)}<i class="ing-sep">•</i><b style="color:var(--yellow)">У</b>${f1(m.c)}</span></div><span class="ing-r"><span class="ing-cal">${nfmt(Math.round(m.cal))} ккал</span><span class="ing-g">· ${g0 > 0 ? `${nfmt(Math.round(g))} г` : 'по вкусу'}</span></span></div>`; }).join('');
+const dishList = () => { const o = c => GOAL_CATS.includes(c) ? GOAL_CATS.indexOf(c) : 9; return allFoods().filter(isDish).sort((a, b) => o(a.cat) - o(b.cat) || a.id - b.id); };
+const dishCard = p => { const g = p.portion || 100; return `<button class="dish-card" data-act="dish-info" data-arg="${p.id}"><span class="dish-photo">${foodArt(p.e)}</span><b class="dish-name">${esc(p.name)}</b><span class="dish-mac">${nfmt(Math.round(p.cal * g / 100))} ккал · ${nfmt(g)} г<i>Б ${nfmt(Math.round(p.p * g / 100))} · Ж ${nfmt(Math.round(p.f * g / 100))} · У ${nfmt(Math.round(p.c * g / 100))}</i></span></button>`; };
 const dishStrip = () => {
-  const o = c => GOAL_CATS.includes(c) ? GOAL_CATS.indexOf(c) : 9;
-  const ds = allFoods().filter(isDish).sort((a, b) => o(a.cat) - o(b.cat) || a.id - b.id);
+  const ds = dishList();
   if (!ds.length) return '';
-  return `<section class="sec"><div class="sec-h"><h2>Готовые блюда</h2><span class="small muted">${ds.length} ${plural(ds.length, 'блюдо', 'блюда', 'блюд')} · листайте &rarr;</span></div><div class="dish-strip">${ds.map(p => { const g = p.portion || 100; return `<button class="dish-card" data-act="dish-info" data-arg="${p.id}"><span class="dish-photo">${foodArt(p.e)}</span><b class="dish-name">${esc(p.name)}</b><span class="dish-mac">${nfmt(Math.round(p.cal * g / 100))} ккал · ${nfmt(g)} г<i>Б ${nfmt(Math.round(p.p * g / 100))} · Ж ${nfmt(Math.round(p.f * g / 100))} · У ${nfmt(Math.round(p.c * g / 100))}</i></span></button>`; }).join('')}</div></section>`;
+  return `<section class="sec"><div class="sec-h"><h2>Готовые блюда</h2><span style="display:inline-flex;align-items:center;gap:6px"><span class="small muted">${ds.length} ${plural(ds.length, 'блюдо', 'блюда', 'блюд')} · листайте &rarr;</span><button class="link" data-act="open-dishes">Всё</button></span></div><div class="dish-strip">${ds.map(dishCard).join('')}</div></section>`;
 };
+/* страница «Всё»: все готовые блюда теми же карточками, одна колонкой сверху вниз */
+PAGE.dishes = () => pageShell('Готовые блюда') + `<div class="page-b"><div class="dish-col">${dishList().map(dishCard).join('')}</div></div></section>`;
+ACT['open-dishes'] = () => openPage('dishes');
 /* === конец блока «Готовые блюда» === */
 /* подборки готовых блюд на экране добавления продукта: крупные баннеры по целям; тап — фильтрует список */
 const goalCards = () => {
